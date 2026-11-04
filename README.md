@@ -125,6 +125,8 @@ its place on the clock faces and in the menu bar, the per-model limit moves up b
 and the monster panics on weekly instead. The app goes by what claude.ai reports for your
 account, so plans with both limits look the same as ever.
 
+![The Big number face with a 5-hour limit and without one, and the Mood monster face with weekly at 90%](docs/images/clock-no-5-hour.png)
+
 ### Menu bar
 
 Pick a style in **Settings → Appearance → Menu bar**:

@@ -156,6 +156,9 @@ grid([("rings-fresh.png", "Rings"), ("bigNumber-fresh.png", "Big number"), ("bar
 grid([("bigNumber-fresh.png", "Fresh"), ("bigNumber-busy.png", "Busy (≥ 50% / ≥ 80%)"),
       ("bigNumber-stale.png", "Stale: last update time"), ("bigNumber-signed-out.png", "Signed out")],
      columns: 4, to: "clock-states.png")
+grid([("bigNumber-fresh.png", "With a 5-hour limit"), ("bigNumber-no-5h.png", "Without one"),
+      ("mood-no-5h-busy.png", "Without one, weekly at 90%")],
+     columns: 3, to: "clock-no-5-hour.png")
 reel(["mood-fresh-wave.gif", "mood-fresh-watchTV.gif", "mood-fresh-fishing.gif", "mood-fresh-coding.gif",
       "mood-fresh-dance.gif", "mood-fresh-thinking.gif", "mood-fresh-coffee.gif", "mood-busy-panic.gif"],
      loops: 2, to: "mood-monster.gif")
