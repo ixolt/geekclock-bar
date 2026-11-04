@@ -63,3 +63,38 @@ private func json(_ s: String) -> Data { Data(s.utf8) }
     #expect(parseOrganizationID(json("[]")) == nil)
     #expect(parseOrganizationID(json("{}")) == nil)
 }
+
+/// A verified Ultra account's response on 2026-11-04, cut down to the fields we read.
+private let ultraLimits = """
+    "seven_day":{"utilization":0,"resets_at":"2026-11-05T04:00:00.126339+00:00"},
+    "limits":[
+      {"kind":"weekly_all","group":"weekly","percent":0,"is_active":true,
+       "resets_at":"2026-11-05T04:00:00.126339+00:00","scope":null},
+      {"kind":"weekly_scoped","group":"weekly","percent":0,"is_active":false,
+       "resets_at":"2026-11-05T04:00:00+00:00","scope":{"model":{"display_name":"Fable"}}}
+    ]
+    """
+
+@Test func ultraResponseRetiresTheFiveHourLimit() throws {
+    for fiveHour in [#""five_hour":null,"#, ""] {
+        let data = json("{\(fiveHour)\(ultraLimits)}")
+        #expect(parseRetiredLimits(data) == [.fiveHour])
+        #expect(Set(try parseUsage(data).keys) == [.sevenDay, .modelWeekly])
+    }
+}
+
+@Test func maxResponseRetiresNothing() throws {
+    #expect(parseRetiredLimits(try fixtureData()).isEmpty)
+}
+
+/// A response that doesn't list the account's limits says nothing about them.
+@Test func partialResponsesRetireNothing() {
+    #expect(parseRetiredLimits(json(#"{"five_hour":null,"seven_day":{"utilization":5}}"#)).isEmpty)
+    #expect(parseRetiredLimits(json(#"{"five_hour":null,"limits":[]}"#)).isEmpty)
+    #expect(parseRetiredLimits(json("[]")).isEmpty)
+}
+
+@Test func aFiveHourValueIsNeverRetired() {
+    let data = json(#"{"five_hour":{"utilization":7},"limits":[{"kind":"weekly_all","percent":1}]}"#)
+    #expect(parseRetiredLimits(data).isEmpty)
+}

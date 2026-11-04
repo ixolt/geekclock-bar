@@ -131,14 +131,14 @@ struct ClockFaceView: View {
 
     private func rings(_ f: UsageFace) -> some View {
         ZStack(alignment: .top) {
-            ring(f.fiveHour, diameter: 176, width: 12)
-            ring(f.weekly, diameter: 140, width: 8, opacity: 0.75)
+            ring(f.main, diameter: 176, width: 12)
+            if let second = f.others.first { ring(second, diameter: 140, width: 8, opacity: 0.75) }
             VStack(spacing: 0) {
-                Text(f.fiveHour.percentText).font(.system(size: 44, weight: .bold))
+                Text(f.main.percentText).font(.system(size: 44, weight: .bold))
                     .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
-                Text(f.fiveHourCountdown.isEmpty ? "5h" : "5h · resets \(f.fiveHourCountdown)")
+                Text(f.mainCountdown.isEmpty ? f.main.shortTitle : "\(f.main.shortTitle) · resets \(f.mainCountdown)")
                     .font(.system(size: 11)).foregroundStyle(Palette.dim).padding(.top, 2)
-                Text(weeklyLine(f)).font(.system(size: 12)).foregroundStyle(.white)
+                Text(othersLine(f)).font(.system(size: 12)).foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.7).frame(width: 120).padding(.top, 6)
             }
             .padding(.top, 78)
@@ -168,24 +168,25 @@ struct ClockFaceView: View {
         VStack(alignment: .leading, spacing: 0) {
             header(f.headerText, warn: f.isStale)
             VStack(alignment: .leading, spacing: 0) {
-                Text("5-HOUR").font(.system(size: 11, weight: .medium)).kerning(1)
+                Text(f.main.title.uppercased()).font(.system(size: 11, weight: .medium)).kerning(1)
                     .foregroundStyle(Palette.dim).padding(.top, 8)
                 HStack(alignment: .lastTextBaseline) {
-                    bigPercent(f.fiveHour)
+                    bigPercent(f.main)
                     Spacer(minLength: 4)
-                    if !f.fiveHourCountdown.isEmpty {
+                    if !f.mainCountdown.isEmpty {
                         VStack(alignment: .trailing, spacing: 1) {
                             Text("resets in").font(.system(size: 11)).foregroundStyle(Palette.dim)
-                            Text(f.fiveHourCountdown).font(.system(size: 18, weight: .semibold))
+                            Text(f.mainCountdown).font(.system(size: 18, weight: .semibold))
                                 .foregroundStyle(.white)
                         }
                     }
                 }
-                UsageBar(fraction: f.fiveHour.fraction, level: f.fiveHour.level, height: 8).padding(.top, 6)
+                UsageBar(fraction: f.main.fraction, level: f.main.level, height: 8).padding(.top, 6)
 
                 VStack(alignment: .leading, spacing: 0) {
-                    smallRow(f.weekly)
-                    if let model = f.model { smallRow(model).padding(.top, 10) }
+                    ForEach(f.others, id: \.title) { row in
+                        smallRow(row).padding(.top, row == f.others.first ? 0 : 10)
+                    }
                     if !f.weeklyResetText.isEmpty {
                         Text(f.weeklyResetText).font(.system(size: 10)).foregroundStyle(Palette.dim)
                             .padding(.top, 6)
@@ -230,11 +231,10 @@ struct ClockFaceView: View {
         VStack(alignment: .leading, spacing: 0) {
             header(f.headerText, warn: f.isStale, title: true)
             VStack(alignment: .leading, spacing: 0) {
-                barRow(f.fiveHour.with(title: "Current"),
-                       caption: f.fiveHourCountdown.isEmpty ? nil : "resets in \(f.fiveHourCountdown)")
-                barRow(f.weekly, caption: f.model == nil ? weeklyCaption(f) : nil).padding(.top, 10)
-                if let model = f.model {
-                    barRow(model, caption: weeklyCaption(f)).padding(.top, 10)
+                barRow(f.fiveHour?.with(title: "Current") ?? f.main,
+                       caption: f.mainCountdown.isEmpty ? nil : "resets in \(f.mainCountdown)")
+                ForEach(f.others, id: \.title) { row in
+                    barRow(row, caption: row == f.others.last ? weeklyCaption(f) : nil).padding(.top, 10)
                 }
             }
             .padding(.horizontal, 12)

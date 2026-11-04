@@ -39,16 +39,16 @@ public enum ClockFaceStyle: String, CaseIterable, Codable, Sendable {
 }
 
 /// The text beside the menu bar icon, or nil when the style has none.
-public func menuBarText(_ style: MenuBarStyle, fiveHour: BlockDisplay, weekly: BlockDisplay) -> String? {
+public func menuBarText(_ style: MenuBarStyle, main: BlockDisplay, second: BlockDisplay) -> String? {
     switch style {
     case .bars:
         return nil
     case .numbers, .barsAndNumbers:
-        return formatPercent(fiveHour) + " · " + formatPercent(weekly)
+        return formatPercent(main) + " · " + formatPercent(second)
     case .countdown:
-        guard case .value(_, let minutes?, _) = fiveHour, !formatCountdown(minutes: minutes).isEmpty else {
-            return formatPercent(fiveHour)
+        guard case .value(_, let minutes?, _) = main, !formatCountdown(minutes: minutes).isEmpty else {
+            return formatPercent(main)
         }
-        return formatPercent(fiveHour) + " · " + formatCountdown(minutes: minutes)
+        return formatPercent(main) + " · " + formatCountdown(minutes: minutes)
     }
 }

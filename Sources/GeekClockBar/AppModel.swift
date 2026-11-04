@@ -209,7 +209,7 @@ final class AppModel: ObservableObject {
                 log.error("Usage response did not parse")
                 return
             }
-            usage = usage.merging(fresh, at: Date())
+            usage = usage.merging(fresh, at: Date(), retired: parseRetiredLimits(data))
             lastError = nil
             saveUsage()
         case .signedOut:
@@ -232,10 +232,10 @@ final class AppModel: ObservableObject {
 
         let face = currentClockFace()
         if clockFaceStyle.isAnimated {
-            var fiveHourLevel = UsageLevel.unknown
-            if case .usage(let f) = face { fiveHourLevel = f.fiveHour.level }
+            var level = UsageLevel.unknown
+            if case .usage(let f) = face { level = f.main.level }
             var rng = SystemRandomNumberGenerator()
-            monsterActivity = pickActivity(level: fiveHourLevel, previous: monsterActivity, using: &rng)
+            monsterActivity = pickActivity(level: level, previous: monsterActivity, using: &rng)
         }
         guard let image = renderClockImage(face, style: clockFaceStyle, activity: monsterActivity) else {
             clockStatus = .failed("Could not draw the clock image")

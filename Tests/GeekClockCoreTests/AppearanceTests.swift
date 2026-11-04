@@ -8,15 +8,15 @@ private let five = BlockDisplay.value(percent: 7, resetsInMinutes: 209, label: n
 private let week = BlockDisplay.value(percent: 13, resetsInMinutes: 5760, label: nil)
 
 @Test func menuBarTextPerStyle() {
-    #expect(menuBarText(.numbers, fiveHour: five, weekly: week) == "7% · 13%")
-    #expect(menuBarText(.bars, fiveHour: five, weekly: week) == nil)
-    #expect(menuBarText(.countdown, fiveHour: five, weekly: week) == "7% · 3h 29m")
-    #expect(menuBarText(.barsAndNumbers, fiveHour: five, weekly: week) == "7% · 13%")
+    #expect(menuBarText(.numbers, main: five, second: week) == "7% · 13%")
+    #expect(menuBarText(.bars, main: five, second: week) == nil)
+    #expect(menuBarText(.countdown, main: five, second: week) == "7% · 3h 29m")
+    #expect(menuBarText(.barsAndNumbers, main: five, second: week) == "7% · 13%")
 }
 
 @Test func menuBarTextWhenUnknown() {
-    #expect(menuBarText(.numbers, fiveHour: .unknown, weekly: .unknown) == "— · —")
-    #expect(menuBarText(.countdown, fiveHour: .unknown, weekly: week) == "—")
+    #expect(menuBarText(.numbers, main: .unknown, second: .unknown) == "— · —")
+    #expect(menuBarText(.countdown, main: .unknown, second: week) == "—")
 }
 
 /// The raw values are saved in UserDefaults; renaming one would reset the user's choice.

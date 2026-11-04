@@ -118,6 +118,13 @@ pick a theme on the clock's settings page.
 
 ## Using it
 
+### Plans without a 5-hour limit
+
+Verified Ultra accounts have no 5-hour limit, so the app stops showing one. Weekly takes
+its place on the clock faces and in the menu bar, the per-model limit moves up behind it,
+and the monster panics on weekly instead. The app goes by what claude.ai reports for your
+account, so plans with both limits look the same as ever.
+
 ### Menu bar
 
 Pick a style in **Settings → Appearance → Menu bar**:

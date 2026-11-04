@@ -48,6 +48,18 @@ public func parseUsage(_ data: Data) throws -> [BlockKind: ParsedBlock] {
     return blocks
 }
 
+/// Limits this account doesn't have, as opposed to ones a partial response
+/// merely left out: the response lists the account's limits without them.
+/// Verified Ultra accounts have no 5-hour limit, so their `five_hour` is empty
+/// and `limits` has no "session" entry.
+public func parseRetiredLimits(_ data: Data) -> Set<BlockKind> {
+    guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+          let limits = root["limits"] as? [[String: Any]], !limits.isEmpty,
+          !limits.contains(where: { $0["kind"] as? String == "session" }),
+          number((root["five_hour"] as? [String: Any])?["utilization"]) == nil else { return [] }
+    return [.fiveHour]
+}
+
 /// `[0].uuid` of `GET /api/organizations`, or nil.
 public func parseOrganizationID(_ data: Data) -> String? {
     guard let orgs = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return nil }

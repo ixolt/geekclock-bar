@@ -21,27 +21,28 @@ struct FaceHeader: View {
     }
 }
 
-/// "Week 13% · Fable 0%" with the numbers in bold.
-func weeklyLine(_ f: UsageFace, size: CGFloat = 12) -> AttributedString {
+/// The limits below the main one, like "Week 13% · Fable 0%", with the numbers in bold.
+func othersLine(_ f: UsageFace, size: CGFloat = 12) -> AttributedString {
     func bold(_ text: String) -> AttributedString {
         var value = AttributedString(text)
         value.font = .system(size: size, weight: .bold)
         return value
     }
-    var line = AttributedString("Week ") + bold(f.weekly.percentText)
-    if let model = f.model {
-        line += AttributedString(" · \(model.title) ") + bold(model.percentText)
+    var line = AttributedString()
+    for row in f.others {
+        if !line.characters.isEmpty { line += AttributedString(" · ") }
+        line += AttributedString("\(row.shortTitle) ") + bold(row.percentText)
     }
     return line
 }
 
 private func resetsLine(_ f: UsageFace) -> String {
-    f.fiveHourCountdown.isEmpty ? "5-hour" : "5-hour · resets in \(f.fiveHourCountdown)"
+    f.mainCountdown.isEmpty ? f.main.title : "\(f.main.title) · resets in \(f.mainCountdown)"
 }
 
 // MARK: - Minimal
 
-/// Only the 5-hour number, as large as the screen allows.
+/// Only the main number, as large as the screen allows.
 struct MinimalFace: View {
     let f: UsageFace
 
@@ -49,12 +50,12 @@ struct MinimalFace: View {
         VStack(spacing: 0) {
             FaceHeader(text: f.headerText, warn: f.isStale)
             Spacer()
-            Text(f.fiveHour.percentText).font(.system(size: 104, weight: .heavy))
-                .foregroundStyle(Palette.color(f.fiveHour.level))
+            Text(f.main.percentText).font(.system(size: 104, weight: .heavy))
+                .foregroundStyle(Palette.color(f.main.level))
                 .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 8)
             Text(resetsLine(f)).font(.system(size: 13)).foregroundStyle(Palette.dim)
             Spacer()
-            Text(weeklyLine(f)).font(.system(size: 12)).foregroundStyle(Palette.dim)
+            Text(othersLine(f)).font(.system(size: 12)).foregroundStyle(Palette.dim)
                 .padding(.bottom, 12)
         }
         .frame(width: 240, height: 240)
@@ -75,9 +76,7 @@ struct TimeFace: View {
             Text(f.isStale ? "\(f.headerText) last update" : " ")
                 .font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.yellow)
             VStack(spacing: 9) {
-                row(f.fiveHour.with(title: "5h"), detail: f.fiveHourCountdown)
-                row(f.weekly.with(title: "Week"), detail: f.weeklyCountdown)
-                if let model = f.model { row(model, detail: "") }
+                ForEach(f.rows, id: \.title) { row($0) }
             }
             .padding(.horizontal, 14).padding(.top, 10)
             Spacer()
@@ -85,9 +84,9 @@ struct TimeFace: View {
         .frame(width: 240, height: 240)
     }
 
-    private func row(_ row: FaceRow, detail: String) -> some View {
+    private func row(_ row: FaceRow) -> some View {
         HStack(spacing: 8) {
-            Text(row.title).font(.system(size: 11)).foregroundStyle(Palette.dim)
+            Text(row.shortTitle).font(.system(size: 11)).foregroundStyle(Palette.dim)
                 .frame(width: 40, alignment: .leading)
             UsageBar(fraction: row.fraction, level: row.level, height: 8)
             Text(row.percentText).font(.system(size: 13, weight: .bold))
@@ -98,7 +97,7 @@ struct TimeFace: View {
 
 // MARK: - Gauge
 
-/// A speedometer: the 5-hour limit as a half-circle dial.
+/// A speedometer: the main limit as a half-circle dial.
 struct GaugeFace: View {
     let f: UsageFace
     private let diameter: CGFloat = 184
@@ -108,21 +107,21 @@ struct GaugeFace: View {
         ZStack(alignment: .top) {
             ZStack {
                 halfCircle(1).stroke(Palette.track, style: StrokeStyle(lineWidth: width, lineCap: .round))
-                if f.fiveHour.fraction > 0 {
-                    halfCircle(f.fiveHour.fraction)
-                        .stroke(Palette.color(f.fiveHour.level), style: StrokeStyle(lineWidth: width, lineCap: .round))
+                if f.main.fraction > 0 {
+                    halfCircle(f.main.fraction)
+                        .stroke(Palette.color(f.main.level), style: StrokeStyle(lineWidth: width, lineCap: .round))
                 }
             }
             .frame(width: diameter, height: diameter)
             .padding(.top, 44)
             VStack(spacing: 2) {
-                Text(f.fiveHour.percentText).font(.system(size: 50, weight: .bold)).foregroundStyle(.white)
+                Text(f.main.percentText).font(.system(size: 50, weight: .bold)).foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.6)
-                Text(f.fiveHourCountdown.isEmpty ? "5-hour" : "resets in \(f.fiveHourCountdown)")
+                Text(f.mainCountdown.isEmpty ? f.main.title : "resets in \(f.mainCountdown)")
                     .font(.system(size: 12)).foregroundStyle(Palette.dim)
             }
             .padding(.top, 92)
-            Text(weeklyLine(f)).font(.system(size: 12)).foregroundStyle(.white).padding(.top, 196)
+            Text(othersLine(f)).font(.system(size: 12)).foregroundStyle(.white).padding(.top, 196)
             FaceHeader(text: f.headerText, warn: f.isStale)
         }
         .frame(width: 240, height: 240, alignment: .top)
@@ -144,9 +143,7 @@ struct ColumnsFace: View {
         VStack(spacing: 0) {
             FaceHeader(text: f.headerText, warn: f.isStale)
             HStack(alignment: .bottom, spacing: 22) {
-                column(f.fiveHour.with(title: "5h"))
-                column(f.weekly.with(title: "Week"))
-                if let model = f.model { column(model) }
+                ForEach(f.rows, id: \.title) { column($0) }
             }
             .padding(.top, 10)
             Text(captions).font(.system(size: 10)).foregroundStyle(Palette.dim).padding(.top, 8)
@@ -173,7 +170,7 @@ struct ColumnsFace: View {
                 }
             }
             .frame(width: 44, height: 124)
-            Text(row.title).font(.system(size: 11)).foregroundStyle(.white).lineLimit(1)
+            Text(row.shortTitle).font(.system(size: 11)).foregroundStyle(.white).lineLimit(1)
         }
         .frame(width: 52)
     }
@@ -181,7 +178,8 @@ struct ColumnsFace: View {
 
 // MARK: - Tiles
 
-/// Four tiles: 5-hour, its countdown, weekly, and the model limit.
+/// Four tiles: the main limit, its countdown, then weekly and the model limit,
+/// or the model limit and the time on plans where weekly is the main limit.
 struct TilesFace: View {
     let f: UsageFace
 
@@ -189,14 +187,19 @@ struct TilesFace: View {
         VStack(spacing: 8) {
             FaceHeader(text: f.headerText, warn: f.isStale)
             HStack(spacing: 8) {
-                tile("5-HOUR", f.fiveHour.percentText, Palette.color(f.fiveHour.level))
-                tile("RESETS IN", f.fiveHourCountdown.isEmpty ? "—" : f.fiveHourCountdown, .white)
+                tile(f.main.title.uppercased(), f.main.percentText, Palette.color(f.main.level))
+                tile("RESETS IN", f.mainCountdown.isEmpty ? "—" : f.mainCountdown, .white)
             }
             HStack(spacing: 8) {
-                tile("WEEKLY", f.weekly.percentText, Palette.color(f.weekly.level))
+                if f.fiveHour != nil {
+                    tile("WEEKLY", f.weekly.percentText, Palette.color(f.weekly.level))
+                }
                 if let model = f.model {
                     tile(model.title.uppercased(), model.percentText, Palette.color(model.level))
-                } else {
+                }
+                if f.fiveHour == nil {
+                    tile("TIME", f.currentTime, .white)
+                } else if f.model == nil {
                     tile("WEEK RESETS", f.weeklyCountdown.isEmpty ? "—" : f.weeklyCountdown, .white)
                 }
             }
@@ -221,7 +224,7 @@ struct TilesFace: View {
 // MARK: - Mood monster
 
 /// A big Claude-orange pixel monster doing something different every minute;
-/// the 5-hour number below it is coloured by level.
+/// the main number below it is coloured by level.
 struct MoodFace: View {
     let f: UsageFace
     var activity: MonsterActivity = .wave
@@ -243,10 +246,10 @@ struct MoodFace: View {
                 }
                 .frame(width: 240, height: 100)
             }
-            Text(f.fiveHour.percentText).font(.system(size: 40, weight: .bold))
-                .foregroundStyle(Palette.color(f.fiveHour.level))
+            Text(f.main.percentText).font(.system(size: 40, weight: .bold))
+                .foregroundStyle(Palette.color(f.main.level))
             Text(resetsLine(f)).font(.system(size: 11)).foregroundStyle(Palette.dim)
-            Text(weeklyLine(f)).font(.system(size: 12)).foregroundStyle(.white).padding(.top, 8)
+            Text(othersLine(f)).font(.system(size: 12)).foregroundStyle(.white).padding(.top, 8)
             Spacer()
         }
         .frame(width: 240, height: 240)

@@ -40,14 +40,31 @@ public struct UsageState: Codable, Equatable, Sendable {
 
     /// Applies a fresh response. Blocks missing from it keep their previous
     /// value and fetch time, so a partial response never wipes good data.
-    public func merging(_ fresh: [BlockKind: ParsedBlock], at now: Date) -> UsageState {
+    /// `retired` limits are ones the account no longer has, and are dropped.
+    public func merging(_ fresh: [BlockKind: ParsedBlock], at now: Date,
+                        retired: Set<BlockKind> = []) -> UsageState {
         var next = self
+        for kind in retired { next.blocks[kind] = nil }
         for (kind, block) in fresh {
             next.blocks[kind] = StoredBlock(percent: block.percent, resetsAt: block.resetsAt,
                                             label: block.label, fetchedAt: now)
         }
         next.lastSuccess = now
         return next
+    }
+
+    /// False once a response has shown the account has no 5-hour limit. Before
+    /// the first response the plan is unknown, so nothing moves around yet.
+    public var hasFiveHourLimit: Bool {
+        lastSuccess == nil || blocks[.fiveHour] != nil
+    }
+
+    /// The two limits the menu bar shows: 5-hour and weekly, or weekly and the
+    /// per-model limit on plans without a 5-hour limit.
+    public func menuBarLimits(now: Date) -> (main: BlockDisplay, second: BlockDisplay) {
+        hasFiveHourLimit
+            ? (display(.fiveHour, now: now), display(.sevenDay, now: now))
+            : (display(.sevenDay, now: now), display(.modelWeekly, now: now))
     }
 
     public func display(_ kind: BlockKind, now: Date) -> BlockDisplay {

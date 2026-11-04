@@ -2,26 +2,26 @@ import AppKit
 import SwiftUI
 
 /// The menu bar item: the pixel monster, then the chosen style's two stacked
-/// mini bars (5-hour on top, weekly below) and/or text. The image is dimmed
+/// mini bars (the main limit on top, the next below) and/or text. The image is dimmed
 /// when the numbers are stale. The status item takes one image and one title,
 /// so the text sits after the image rather than between the bars.
 public struct MenuBarLabel: View {
     private let style: MenuBarStyle
-    private let fiveHour: BlockDisplay
-    private let weekly: BlockDisplay
+    private let main: BlockDisplay
+    private let second: BlockDisplay
     private let dimmed: Bool
 
-    public init(style: MenuBarStyle, fiveHour: BlockDisplay, weekly: BlockDisplay, dimmed: Bool = false) {
+    public init(style: MenuBarStyle, main: BlockDisplay, second: BlockDisplay, dimmed: Bool = false) {
         self.style = style
-        self.fiveHour = fiveHour
-        self.weekly = weekly
+        self.main = main
+        self.second = second
         self.dimmed = dimmed
     }
 
     public var body: some View {
-        let image = Image(nsImage: menuBarImage(fiveHour: fiveHour, weekly: weekly, bars: style.showsBars,
+        let image = Image(nsImage: menuBarImage(main: main, second: second, bars: style.showsBars,
                                                 dimmed: dimmed))
-        if let text = menuBarText(style, fiveHour: fiveHour, weekly: weekly) {
+        if let text = menuBarText(style, main: main, second: second) {
             HStack(spacing: 4) {
                 image
                 Text(text).monospacedDigit()
@@ -34,13 +34,13 @@ public struct MenuBarLabel: View {
 
 /// The image part of the menu bar item, 18 pt high.
 @MainActor
-public func menuBarImage(fiveHour: BlockDisplay, weekly: BlockDisplay, bars: Bool, dimmed: Bool) -> NSImage {
+public func menuBarImage(main: BlockDisplay, second: BlockDisplay, bars: Bool, dimmed: Bool) -> NSImage {
     let content = HStack(spacing: 4) {
         PixelMonster(scale: 1)
         if bars {
             VStack(spacing: 2) {
-                menuBarBar(fiveHour)
-                menuBarBar(weekly)
+                menuBarBar(main)
+                menuBarBar(second)
             }
         }
     }
@@ -115,7 +115,9 @@ public struct UsagePanelContent: View {
         let weeklyReset = [modelLimit?.1, week].compactMap { $0 }.compactMap(countdown).first { !$0.isEmpty }
 
         return VStack(alignment: .leading, spacing: 12) {
-            row("Current (5h)", five, caption: countdown(five).flatMap { $0.isEmpty ? nil : "Resets in \($0)" })
+            if usage.hasFiveHourLimit {
+                row("Current (5h)", five, caption: countdown(five).flatMap { $0.isEmpty ? nil : "Resets in \($0)" })
+            }
             row("Weekly", week, caption: modelLimit == nil ? weeklyReset.map { "Weekly resets in \($0)" } : nil)
             if let (label, display) = modelLimit {
                 row(label, display, caption: weeklyReset.map { "Weekly resets in \($0)" })

@@ -3,6 +3,8 @@ import Foundation
 /// One limit, ready to draw.
 public struct FaceRow: Equatable, Sendable {
     public var title: String
+    /// The title where space is tight: "5h", "Week" or the model's name.
+    public var shortTitle: String
     public var percentText: String
     public var fraction: Double
     public var level: UsageLevel
@@ -21,13 +23,21 @@ public struct UsageFace: Equatable, Sendable {
     /// The current time, stale or not.
     public var currentTime: String
     public var isStale: Bool
-    public var fiveHour: FaceRow
+    /// nil on plans without a 5-hour limit, such as verified Ultra.
+    public var fiveHour: FaceRow?
     public var fiveHourCountdown: String
     public var weekly: FaceRow
     public var model: FaceRow?
     public var weeklyResetText: String
     /// "4d", or empty when unknown.
     public var weeklyCountdown: String
+
+    /// The limit a face leads with: 5-hour, or weekly on plans without one.
+    public var main: FaceRow { fiveHour ?? weekly }
+    var mainCountdown: String { fiveHour == nil ? weeklyCountdown : fiveHourCountdown }
+    /// The limits below the main one.
+    var others: [FaceRow] { (fiveHour == nil ? [model] : [weekly, model]).compactMap { $0 } }
+    var rows: [FaceRow] { [main] + others }
 }
 
 public enum ClockFace: Equatable, Sendable {
@@ -57,19 +67,21 @@ public func makeClockFace(state: UsageState?, now: Date, timeZone: TimeZone) -> 
         headerText: header,
         currentTime: clockTime(now, timeZone),
         isStale: stale,
-        fiveHour: row("5-hour", five),
+        fiveHour: state.hasFiveHourLimit ? row("5-hour", five, short: "5h") : nil,
         fiveHourCountdown: countdown(five) ?? "",
-        weekly: row("Weekly", week),
-        model: modelLabel.map { row($0, model) },
-        weeklyResetText: weeklyCountdown.isEmpty ? "" : "weekly resets in " + weeklyCountdown,
+        weekly: row("Weekly", week, short: "Week"),
+        model: modelLabel.map { row($0, model, short: $0) },
+        // Without a 5-hour limit the main row already shows when weekly resets.
+        weeklyResetText: !state.hasFiveHourLimit || weeklyCountdown.isEmpty ? "" : "weekly resets in " + weeklyCountdown,
         weeklyCountdown: weeklyCountdown
     ))
 }
 
-private func row(_ title: String, _ display: BlockDisplay) -> FaceRow {
+private func row(_ title: String, _ display: BlockDisplay, short: String) -> FaceRow {
     var percent: Double?
     if case .value(let p, _, _) = display { percent = p }
     return FaceRow(title: title,
+                   shortTitle: short,
                    percentText: formatPercent(display),
                    fraction: min(max((percent ?? 0) / 100, 0), 1),
                    level: usageLevel(percent))

@@ -101,7 +101,7 @@ public enum MonsterActivity: String, CaseIterable, Sendable {
     }
 }
 
-/// A different activity from last time; panicking only when the 5-hour limit is nearly used up.
+/// A different activity from last time; panicking only when the main limit is nearly used up.
 public func pickActivity(level: UsageLevel, previous: MonsterActivity?,
                          using rng: inout some RandomNumberGenerator) -> MonsterActivity {
     var pool = MonsterActivity.allCases.filter { $0 != .panic || level == .red }
