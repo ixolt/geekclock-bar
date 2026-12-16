@@ -129,3 +129,31 @@ private let host = "192.168.1.50"
         "http://192.168.1.50/set?theme=3",
     ])
 }
+
+/// Before the Mac sleeps, the clock goes to a theme that keeps its own time.
+@Test func showThemeSwitchesToABuiltInTheme() async throws {
+    let transport = FakeTransport([.ok(200, "OK")])
+    try await GeekMagicClient(host: host, transport: transport).showTheme(.timeStyle1)
+    #expect(transport.requests.map { $0.url?.absoluteString } == ["http://192.168.1.50/set?theme=4"])
+}
+
+/// The Mac may go to sleep right after a minute's upload, while the clock is still busy.
+@Test func showThemeRetriesAnEmptyReplyOnce() async throws {
+    let transport = FakeTransport([.ok(200, ""), .ok(200, "OK")])
+    try await GeekMagicClient(host: host, transport: transport).showTheme(.timeStyle2)
+    #expect(transport.requests.count == 2)
+}
+
+@Test func showThemeFailsWhenRefused() async {
+    let transport = FakeTransport([.ok(200, "ERR")])
+    await #expect(throws: ClockError.badReply("ERR")) {
+        try await GeekMagicClient(host: host, transport: transport).showTheme(.timeStyle1)
+    }
+}
+
+/// Numbered as the clock's own settings page numbers them; the number is also what Settings saves.
+@Test func clockThemesUseTheClocksNumbers() {
+    let themes: [ClockTheme] = [.weatherClockToday, .weatherForecast, .photoAlbum, .timeStyle1, .timeStyle2,
+                                .timeStyle3, .simpleWeatherClock]
+    #expect(themes.map(\.rawValue) == [1, 2, 3, 4, 5, 6, 7])
+}

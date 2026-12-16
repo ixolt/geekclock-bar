@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import GeekClockCore
 import ServiceManagement
@@ -51,6 +52,11 @@ final class AppModel: ObservableObject {
             Task { await pushToClock() }
         }
     }
+    /// The clock's own theme to show while the Mac sleeps or the app is
+    /// closed; nil keeps the usage face, whose time then stops.
+    @Published var sleepTheme: ClockTheme? {
+        didSet { defaults.set(sleepTheme?.rawValue ?? 0, forKey: Keys.sleepTheme) }
+    }
     @Published var openAtLogin: Bool {
         didSet {
             defaults.set(openAtLogin, forKey: Keys.openAtLogin)
@@ -66,6 +72,7 @@ final class AppModel: ObservableObject {
         static let clockFaceStyle = "clockFaceStyle"
         static let shownClockFile = "shownClockFile"
         static let usageState = "usageState"
+        static let sleepTheme = "sleepTheme"
     }
 
     private let defaults = UserDefaults.standard
@@ -75,12 +82,22 @@ final class AppModel: ObservableObject {
     }
     private lazy var settingsWindow = SettingsWindowController(model: self)
     private var timer: Timer?
-    private var lastAttempt: Date?
+    private var schedule = RefreshSchedule()
+    /// Signed out from Settings, so there's no point checking for a session.
+    private var userSignedOut = false
     private var fetching = false
     private var pushing = false
     private var setupTask: Task<Void, Never>?
+    /// Set when the clock was just handed to its own theme because the Mac
+    /// is going to sleep, so a last tick doesn't switch it back.
+    private var clockPausedUntil: Date?
 
-    /// The file the clock was last pointed at; before animated faces it was always the JPEG.
+    private var clockPaused: Bool {
+        clockPausedUntil.map { Date() < $0 } ?? false
+    }
+
+    /// The file the clock was last pointed at; before animated faces it was
+    /// always the JPEG. Empty while the clock shows one of its own themes.
     private var shownClockFile: String {
         get { defaults.string(forKey: Keys.shownClockFile) ?? ClockImage.jpeg(Data()).fileName }
         set { defaults.set(newValue, forKey: Keys.shownClockFile) }
@@ -97,10 +114,12 @@ final class AppModel: ObservableObject {
     }
 
     init() {
-        defaults.register(defaults: [Keys.clockIP: "", Keys.sendToClock: true, Keys.openAtLogin: true])
+        defaults.register(defaults: [Keys.clockIP: "", Keys.sendToClock: true, Keys.openAtLogin: true,
+                                     Keys.sleepTheme: ClockTheme.timeStyle1.rawValue])
         clockIP = defaults.string(forKey: Keys.clockIP) ?? ""
         sendToClock = defaults.bool(forKey: Keys.sendToClock)
         openAtLogin = defaults.bool(forKey: Keys.openAtLogin)
+        sleepTheme = ClockTheme(rawValue: defaults.integer(forKey: Keys.sleepTheme))
         menuBarStyle = defaults.string(forKey: Keys.menuBarStyle).flatMap(MenuBarStyle.init) ?? .bars
         clockFaceStyle = defaults.string(forKey: Keys.clockFaceStyle).flatMap(ClockFaceStyle.init) ?? .bigNumber
         usage = defaults.data(forKey: Keys.usageState)
@@ -111,6 +130,7 @@ final class AppModel: ObservableObject {
     func start() {
         guard timer == nil else { return }
         applyLoginItem()
+        observeSleepAndQuit()
         // Fire on whole minutes so the time on the clock is never a minute behind.
         let timer = Timer(fire: nextMinute(after: Date()), interval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in await self?.tick() }
@@ -133,6 +153,7 @@ final class AppModel: ObservableObject {
     }
 
     func signOut() async {
+        userSignedOut = true
         await session.signOut()
         markSignedOut()
         await pushToClock()
@@ -155,10 +176,17 @@ final class AppModel: ObservableObject {
 
     private func tick(panelOpened: Bool = false) async {
         now = Date()
-        if auth == .checking { await resolveAuth(showSignIn: false) }
-        if case .signedIn(let orgID, _) = auth,
-           shouldFetch(now: now, lastAttempt: lastAttempt, panelOpened: panelOpened) {
-            await refresh(orgID: orgID)
+        switch auth {
+        case .checking:
+            await resolveAuth(showSignIn: false)
+        case .signedOut:
+            // A sign-out the user didn't ask for may have been a claude.ai
+            // hiccup, so look for the session again now and then.
+            if !userSignedOut, schedule.isDue(now: now, panelOpened: panelOpened) {
+                await resolveAuth(showSignIn: false)
+            }
+        case .signedIn(let orgID, _):
+            if schedule.isDue(now: now, panelOpened: panelOpened) { await refresh(orgID: orgID) }
         }
         await pushToClock()
     }
@@ -172,6 +200,7 @@ final class AppModel: ObservableObject {
             if showSignIn { signInWindow.show() }
         case .failure(.failed(let message)):
             lastError = message
+            schedule.record(at: now, failed: true)
             log.error("Auth check failed: \(message, privacy: .public)")
         }
     }
@@ -179,7 +208,8 @@ final class AppModel: ObservableObject {
     private func didSignIn(orgID: String) {
         guard auth != .signedIn(orgID: orgID, label: accountLabel) else { return }
         auth = .signedIn(orgID: orgID, label: nil)
-        lastAttempt = nil
+        userSignedOut = false
+        schedule = RefreshSchedule()
         Task {
             let label = await session.accountLabel()
             if case .signedIn(let current, _) = auth, current == orgID {
@@ -190,10 +220,11 @@ final class AppModel: ObservableObject {
     }
 
     private func markSignedOut() {
+        if auth != .signedOut { log.notice("Signed out of claude.ai") }
         auth = .signedOut
         usage = .empty
-        lastAttempt = nil
         lastError = nil
+        schedule.record(at: now, failed: false)
         saveUsage()
     }
 
@@ -201,23 +232,32 @@ final class AppModel: ObservableObject {
         guard !fetching else { return }
         fetching = true
         defer { fetching = false }
-        lastAttempt = now
+        let started = now
         switch await session.usage(orgID: orgID) {
         case .ok(let data):
             guard let fresh = try? parseUsage(data) else {
-                lastError = "Unexpected response from claude.ai"
-                log.error("Usage response did not parse")
+                fetchFailed("Unexpected response from claude.ai", at: started)
                 return
             }
             usage = usage.merging(fresh, at: Date(), retired: parseRetiredLimits(data))
             lastError = nil
+            schedule.record(at: started, failed: false)
             saveUsage()
         case .signedOut:
-            markSignedOut()
+            switch judgeSignedOutReply(await session.organizationID(), currentOrg: orgID) {
+            case .signOut: markSignedOut()
+            case .switchTo(let newOrgID): didSignIn(orgID: newOrgID)
+            case .retry(let reason): fetchFailed(reason, at: started)
+            }
         case .failed(let message):
-            lastError = message
-            log.error("Usage fetch failed: \(message, privacy: .public)")
+            fetchFailed(message, at: started)
         }
+    }
+
+    private func fetchFailed(_ message: String, at date: Date) {
+        lastError = message
+        schedule.record(at: date, failed: true)
+        log.error("Usage fetch failed: \(message, privacy: .public)")
     }
 
     // MARK: - Clock
@@ -226,7 +266,7 @@ final class AppModel: ObservableObject {
         guard sendToClock else { clockStatus = .disabled; return }
         let host = clockIP.trimmingCharacters(in: .whitespaces)
         guard !host.isEmpty else { clockStatus = .notConfigured; return }
-        guard !pushing else { return }
+        guard !clockPaused, !pushing else { return }
         pushing = true
         defer { pushing = false }
 
@@ -244,6 +284,9 @@ final class AppModel: ObservableObject {
         do {
             let client = GeekMagicClient(host: host, transport: URLSessionTransport())
             try await client.upload(image)
+            // The Mac started going to sleep during the upload: leave the
+            // clock on its own theme.
+            guard !clockPaused else { return }
             // Switching between a still and an animated face changes the file
             // name, so point the clock at the new file.
             if image.fileName != shownClockFile {
@@ -283,6 +326,63 @@ final class AppModel: ObservableObject {
         case ClockError.badReply(let reply): "Unexpected reply: \(reply)"
         default: error.localizedDescription
         }
+    }
+
+    // MARK: - Sleep, wake and quit
+
+    private func observeSleepAndQuit() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.willSleep() }
+        }
+        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.didWake() }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.handOverClock() }
+        }
+    }
+
+    private func willSleep() {
+        // A minute is plenty for the Mac to fall asleep; should it not, the
+        // clock goes back to the usage face on its own.
+        if handOverClock() { clockPausedUntil = Date() + 60 }
+    }
+
+    private func didWake() {
+        Task {
+            // Give Wi-Fi a moment to reconnect, then fetch at once.
+            try? await Task.sleep(for: .seconds(5))
+            clockPausedUntil = nil
+            schedule = RefreshSchedule()
+            await tick()
+        }
+    }
+
+    /// The time on the clock is part of the picture, so it stops whenever the
+    /// app does. Before the Mac sleeps or the app quits, switch the clock to
+    /// one of its own themes, which keep time by themselves; the next push
+    /// switches it back. Waits up to 3 s: once the notification handler
+    /// returns, the Mac may sleep or the app exit before a request goes out.
+    @discardableResult
+    private func handOverClock() -> Bool {
+        let host = clockIP.trimmingCharacters(in: .whitespaces)
+        guard sendToClock, !host.isEmpty, let theme = sleepTheme else { return false }
+        shownClockFile = ""
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            do {
+                try await GeekMagicClient(host: host, transport: URLSessionTransport()).showTheme(theme)
+            } catch {
+                log.error("Could not switch the clock to its own theme: \(String(describing: error), privacy: .public)")
+            }
+            done.signal()
+        }
+        if done.wait(timeout: .now() + 3) == .timedOut {
+            log.error("The clock did not switch to its own theme within 3 s")
+        }
+        return true
     }
 
     // MARK: - Persistence & login item

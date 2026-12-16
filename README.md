@@ -112,6 +112,10 @@ What the app does to the clock:
 - It uploads its picture as `/image/claude.jpg`, or as `claude.gif` for the animated face.
 - It switches the clock to its **Photo Album** theme, showing that picture.
 - It replaces the picture every minute, on the minute.
+- While your Mac sleeps or the app is closed, it switches the clock to **Time Style 1**,
+  one of the clock's own themes. A picture can't keep time by itself, so it would show
+  the time your Mac went to sleep. Once the Mac wakes, the clock goes back to your usage.
+  Pick another theme, or keep the usage face, under **While your Mac sleeps** in Settings.
 
 To give the clock back to its own themes, turn off **Send to clock** in Settings and
 pick a theme on the clock's settings page.
@@ -217,7 +221,10 @@ calls `/api/organizations` and `/api/organizations/<id>/usage`, the same request
 claude.ai usage page makes. Requests run in the page itself, so they carry your normal
 browser session; the app never handles your password or cookies.
 
-**When it fetches.** Every 5 minutes.
+**When it fetches.** Every 5 minutes, and a few seconds after your Mac wakes. A failed
+fetch is tried again a minute later, then every 5 minutes while it keeps failing. If
+claude.ai says you're signed out, the app checks your account once more before believing
+it, and keeps checking every 5 minutes unless you signed out yourself.
 
 **The clock.** The app draws the face with SwiftUI at exactly 240×240 pixels and sends it
 to the clock over its local HTTP API:
@@ -227,6 +234,7 @@ to the clock over its local HTTP API:
 | `POST /doUpload?dir=/image/` | upload `claude.jpg` / `claude.gif` (multipart, field `file`) |
 | `GET /set?img=%2Fimage%2F%2Fclaude.jpg` | select the picture |
 | `GET /set?theme=3` | switch to the Photo Album theme |
+| `GET /set?theme=4` | switch to Time Style 1 before your Mac sleeps (5 and 6 are Time Styles 2 and 3, 1 is Weather Clock Today, 7 is Simple Weather Clock) |
 | `GET /filelist?dir=/image/` | confirm an upload. The firmware answers uploads with a malformed header that macOS rejects, although the file is saved |
 
 **Privacy.** Nothing is sent anywhere except claude.ai and your clock. The app keeps:

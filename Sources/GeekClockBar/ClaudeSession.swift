@@ -2,18 +2,6 @@ import Foundation
 import GeekClockCore
 import WebKit
 
-enum SessionError: LocalizedError, Equatable {
-    case signedOut
-    case failed(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .signedOut: "Signed out"
-        case .failed(let message): message
-        }
-    }
-}
-
 /// Safari's user agent, so claude.ai and Cloudflare treat the web views like
 /// a normal browser tab.
 let safariUserAgent =

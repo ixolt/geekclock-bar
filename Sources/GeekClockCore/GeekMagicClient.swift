@@ -42,6 +42,11 @@ public struct ClockImage: Equatable, Sendable {
     }
 }
 
+/// The clock's built-in themes, numbered as its settings page numbers them.
+public enum ClockTheme: Int, CaseIterable, Sendable {
+    case weatherClockToday = 1, weatherForecast, photoAlbum, timeStyle1, timeStyle2, timeStyle3, simpleWeatherClock
+}
+
 /// Talks to a GeekMagic SmallTV-Ultra over its local HTTP API.
 public struct GeekMagicClient: Sendable {
     private let host: String
@@ -84,15 +89,24 @@ public struct GeekMagicClient: Sendable {
 
     /// Puts the clock in Photo Album mode showing /image/<fileName>.
     public func showImage(named fileName: String) async throws {
-        for path in ["/set?img=%2Fimage%2F%2F\(fileName)", "/set?theme=3"] {
-            var reply = try await command(path)
-            if reply.isEmpty {
-                // Still busy with the upload that came just before; ask again.
-                try await Task.sleep(for: .milliseconds(500))
-                reply = try await command(path)
-            }
-            guard reply == "OK" else { throw ClockError.badReply(reply) }
+        try await set("/set?img=%2Fimage%2F%2F\(fileName)")
+        try await showTheme(.photoAlbum)
+    }
+
+    /// Switches the clock to one of its built-in themes.
+    public func showTheme(_ theme: ClockTheme) async throws {
+        try await set("/set?theme=\(theme.rawValue)")
+    }
+
+    /// Sends a /set command, which the clock answers with "OK".
+    private func set(_ path: String) async throws {
+        var reply = try await command(path)
+        if reply.isEmpty {
+            // Still busy with the upload that came just before; ask again.
+            try await Task.sleep(for: .milliseconds(500))
+            reply = try await command(path)
         }
+        guard reply == "OK" else { throw ClockError.badReply(reply) }
     }
 
     private func command(_ path: String) async throws -> String {

@@ -36,6 +36,14 @@ struct SettingsView: View {
                     testResultText(testResult)
                 }
                 Toggle("Send to clock", isOn: $model.sendToClock)
+                Picker(selection: $model.sleepTheme) {
+                    ForEach(ClockTheme.keepingTime, id: \.self) { Text($0.title).tag(Optional($0)) }
+                    Divider()
+                    Text("Usage face (time stops)").tag(ClockTheme?.none)
+                } label: {
+                    Text("While your Mac sleeps")
+                    Text("Also when GeekClock Bar quits. The clock's own themes keep the right time.")
+                }
             }
             Section("Appearance") {
                 Picker("Menu bar", selection: $model.menuBarStyle) {
@@ -116,5 +124,24 @@ struct AnimatedImageView: NSViewRepresentable {
 
     final class Coordinator {
         var data: Data?
+    }
+}
+
+private extension ClockTheme {
+    /// The built-in themes that show the time, offered for while the app can't.
+    static let keepingTime: [ClockTheme] = [.timeStyle1, .timeStyle2, .timeStyle3, .weatherClockToday,
+                                            .simpleWeatherClock]
+
+    /// The name the clock's settings page uses.
+    var title: String {
+        switch self {
+        case .weatherClockToday: "Weather Clock Today"
+        case .weatherForecast: "Weather Forecast"
+        case .photoAlbum: "Photo Album"
+        case .timeStyle1: "Time Style 1"
+        case .timeStyle2: "Time Style 2"
+        case .timeStyle3: "Time Style 3"
+        case .simpleWeatherClock: "Simple Weather Clock"
+        }
     }
 }
