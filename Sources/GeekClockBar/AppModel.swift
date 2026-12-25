@@ -324,6 +324,7 @@ final class AppModel: ObservableObject {
         case ClockError.invalidAddress: "Invalid address"
         case ClockError.unreachable(let reason): "Unreachable: \(reason)"
         case ClockError.badReply(let reply): "Unexpected reply: \(reply)"
+        case ClockError.localNetworkBlocked: "Blocked by macOS. See Privacy & Security → Local Network"
         default: error.localizedDescription
         }
     }

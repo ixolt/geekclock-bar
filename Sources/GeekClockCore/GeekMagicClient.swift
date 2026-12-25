@@ -25,6 +25,8 @@ public enum ClockError: Error, Equatable {
     case invalidAddress
     case badReply(String)
     case unreachable(String)
+    /// macOS refused the connection: the app isn't allowed on the local network.
+    case localNetworkBlocked
 }
 
 /// A picture for the clock and the file it is stored under.
@@ -83,7 +85,7 @@ public struct GeekMagicClient: Sendable {
                 throw ClockError.badReply("upload not confirmed")
             }
         } catch let error as URLError {
-            throw ClockError.unreachable(error.localizedDescription)
+            throw Self.clockError(error)
         }
     }
 
@@ -118,7 +120,7 @@ public struct GeekMagicClient: Sendable {
         do {
             return try await transport.send(request)
         } catch let error as URLError {
-            throw ClockError.unreachable(error.localizedDescription)
+            throw Self.clockError(error)
         }
     }
 
@@ -126,6 +128,14 @@ public struct GeekMagicClient: Sendable {
         guard host.range(of: #"^[A-Za-z0-9.-]+$"#, options: .regularExpression) != nil,
               let url = URL(string: "http://\(host)\(path)") else { throw ClockError.invalidAddress }
         return url
+    }
+
+    /// A missing Local Network permission arrives as a plain "offline" error;
+    /// only the network path in its details tells the two apart.
+    private static func clockError(_ error: URLError) -> ClockError {
+        String(describing: error as NSError).contains("Local network prohibited")
+            ? .localNetworkBlocked
+            : .unreachable(error.localizedDescription)
     }
 
     private static func isGarbledReply(_ error: URLError) -> Bool {

@@ -157,3 +157,33 @@ private let host = "192.168.1.50"
                                 .timeStyle3, .simpleWeatherClock]
     #expect(themes.map(\.rawValue) == [1, 2, 3, 4, 5, 6, 7])
 }
+
+/// What URLSession throws when a connection can't be made: the reason is only
+/// in the network path attached to the underlying error.
+private func offlineError(path: String) -> URLError {
+    let underlying = NSError(domain: "kCFErrorDomainCFNetwork", code: -1009,
+                             userInfo: ["_NSURLErrorNWPathKey": path])
+    return URLError(.notConnectedToInternet, userInfo: [NSUnderlyingErrorKey: underlying])
+}
+
+/// macOS reports a missing Local Network permission as "offline", which sends people to check their Wi-Fi.
+@Test func aLocalNetworkBlockIsNotReportedAsOffline() async {
+    let blocked = offlineError(path: "unsatisfied (Local network prohibited), interface: en0[802.11], ipv4, uses wifi")
+    await #expect(throws: ClockError.localNetworkBlocked) {
+        try await GeekMagicClient(host: host, transport: FakeTransport([.fail(blocked)])).upload(.jpeg(Data([1])))
+    }
+    await #expect(throws: ClockError.localNetworkBlocked) {
+        try await GeekMagicClient(host: host, transport: FakeTransport([.fail(blocked)])).showTheme(.timeStyle1)
+    }
+}
+
+/// With Wi-Fi off the code is the same, and no permission would help.
+@Test func beingOfflineIsNotReportedAsABlock() async {
+    let offline = offlineError(path: "unsatisfied (No network route)")
+    await #expect {
+        try await GeekMagicClient(host: host, transport: FakeTransport([.fail(offline)])).upload(.jpeg(Data([1])))
+    } throws: { error in
+        if case ClockError.unreachable = error { return true }
+        return false
+    }
+}

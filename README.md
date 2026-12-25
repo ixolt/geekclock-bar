@@ -249,7 +249,8 @@ to the clock over its local HTTP API:
 |---|---|
 | Google sign-in fails or does nothing | Use **Continue with email** with the same address (see [First run](#first-run)). |
 | Clock shows **Sign in on your Mac** | Your claude.ai session expired or you signed out. Click **Sign in again** in the panel. |
-| **Clock: Unreachable …** in the panel | Check that the Mac and clock are on the same network, and that `http://<clock IP>` opens in a browser. Check **System Settings → Privacy & Security → Local Network** and make sure GeekClock Bar is allowed. |
+| **Clock: Unreachable …** in the panel | Check that the Mac and clock are on the same network, and that `http://<clock IP>` opens in a browser. |
+| **Clock: Blocked by macOS …** in the panel | Turn on GeekClock Bar in **System Settings → Privacy & Security → Local Network**. If it's already on, restart the Mac. macOS keeps this permission per user account, so if several accounts are in use, turn it on in each. |
 | Clock isn't showing the usage picture | Press **Test** in Settings. It re-selects the picture and switches to the Photo Album theme. |
 | Yellow `⚠ 05:12` on the clock, faded icon | claude.ai couldn't be reached for 15+ minutes. The panel shows the error; it recovers by itself. |
 | Some numbers show `—` | That limit has reset since the last successful refresh. Fresh numbers replace it within 5 minutes. |
