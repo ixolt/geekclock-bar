@@ -17,5 +17,6 @@ codesign --force --sign - --deep "$APP"
 pkill -x GeekClockBar || true
 mkdir -p ~/Applications
 rm -rf ~/Applications/GeekClockBar.app
-cp -R "$APP" ~/Applications/
+# Move rather than copy, so Spotlight and Launchpad find a single app.
+mv "$APP" ~/Applications/
 echo "Installed ~/Applications/GeekClockBar.app"
